@@ -1,0 +1,14 @@
+{
+  "name": "sweety-glucose-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": ["server", "client"],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c green,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "test": "npm test -w server",
+    "db:init": "npm run db:init -w server",
+    "seed": "npm run seed -w server"
+  },
+  "devDependencies": { "concurrently": "^9.1.2" }
+}
