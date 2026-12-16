@@ -42,7 +42,7 @@ app.get('/api/readings', requireAuth, async (req, res, next) => {
   try {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 100));
-    const { rows } = await pool.query('SELECT id,reading_date AS date,slot,value FROM readings WHERE user_id=$1 ORDER BY reading_date DESC, CASE slot WHEN \'Morning (fasting)\' THEN 1 WHEN \'After breakfast\' THEN 2 WHEN \'After lunch\' THEN 3 ELSE 4 END LIMIT $2 OFFSET $3', [req.user.id, limit, (page - 1) * limit]);
+    const { rows } = await pool.query("SELECT id,to_char(reading_date,'YYYY-MM-DD') AS date,slot,value FROM readings WHERE user_id=$1 ORDER BY reading_date DESC, CASE slot WHEN 'Morning (fasting)' THEN 1 WHEN 'After breakfast' THEN 2 WHEN 'After lunch' THEN 3 ELSE 4 END LIMIT $2 OFFSET $3", [req.user.id, limit, (page - 1) * limit]);
     res.json({ readings: rows });
   } catch (error) { next(error); }
 });
@@ -53,7 +53,7 @@ app.post('/api/readings', requireAuth, async (req, res, next) => {
   try {
     const count = await pool.query('SELECT count(*)::int AS count FROM readings WHERE user_id=$1 AND reading_date=$2', [req.user.id, req.body.date]);
     if (count.rows[0].count >= 4) return res.status(400).json({ error: 'You can add only 4 readings per day.' });
-    const { rows } = await pool.query('INSERT INTO readings(user_id,reading_date,slot,value) VALUES($1,$2,$3,$4) RETURNING id,reading_date AS date,slot,value', [req.user.id, req.body.date, req.body.slot, Number(req.body.value)]);
+    const { rows } = await pool.query("INSERT INTO readings(user_id,reading_date,slot,value) VALUES($1,$2,$3,$4) RETURNING id,to_char(reading_date,'YYYY-MM-DD') AS date,slot,value", [req.user.id, req.body.date, req.body.slot, Number(req.body.value)]);
     res.status(201).json({ reading: rows[0] });
   } catch (error) {
     if (error.code === '23505') return res.status(409).json({ error: `You already have a ${req.body.slot} reading for this date.` });
@@ -65,7 +65,7 @@ app.put('/api/readings/:id', requireAuth, async (req, res, next) => {
   const invalid = validateReading(req.body, req.get('X-Timezone-Offset'));
   if (invalid) return res.status(400).json({ error: invalid });
   try {
-    const { rows } = await pool.query('UPDATE readings SET reading_date=$1,slot=$2,value=$3 WHERE id=$4 AND user_id=$5 RETURNING id,reading_date AS date,slot,value', [req.body.date, req.body.slot, Number(req.body.value), req.params.id, req.user.id]);
+    const { rows } = await pool.query("UPDATE readings SET reading_date=$1,slot=$2,value=$3 WHERE id=$4 AND user_id=$5 RETURNING id,to_char(reading_date,'YYYY-MM-DD') AS date,slot,value", [req.body.date, req.body.slot, Number(req.body.value), req.params.id, req.user.id]);
     if (!rows[0]) return res.status(404).json({ error: 'Reading not found.' });
     res.json({ reading: rows[0] });
   } catch (error) {
@@ -88,7 +88,7 @@ app.get('/api/reports/:type', requireAuth, async (req, res, next) => {
   if (!range) return res.status(400).json({ error: 'Report type must be daily, mtd or monthly.' });
   if (!isValidDate(selected)) return res.status(400).json({ error: 'Please choose a valid report date.' });
   try {
-    const { rows } = await pool.query('SELECT id,reading_date AS date,slot,value FROM readings WHERE user_id=$1 AND reading_date BETWEEN $2 AND $3 ORDER BY reading_date, CASE slot WHEN \'Morning (fasting)\' THEN 1 WHEN \'After breakfast\' THEN 2 WHEN \'After lunch\' THEN 3 ELSE 4 END', [req.user.id, range.start, range.end]);
+    const { rows } = await pool.query("SELECT id,to_char(reading_date,'YYYY-MM-DD') AS date,slot,value FROM readings WHERE user_id=$1 AND reading_date BETWEEN $2 AND $3 ORDER BY reading_date, CASE slot WHEN 'Morning (fasting)' THEN 1 WHEN 'After breakfast' THEN 2 WHEN 'After lunch' THEN 3 ELSE 4 END", [req.user.id, range.start, range.end]);
     const values = rows.map((r) => Number(r.value));
     res.json({ range, readings: req.params.type === 'daily' ? rows : undefined, stats: values.length ? { highest: Math.max(...values), lowest: Math.min(...values), average: Math.round(values.reduce((a,b) => a+b, 0) / values.length * 10) / 10, count: values.length } : null });
   } catch (error) { next(error); }
